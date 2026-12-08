@@ -10,6 +10,7 @@ import '../../core/utils/schedule_parser.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../widgets/app_button.dart';
+import '../widgets/dashboard_widgets.dart';
 
 /// Meninjau & mengoreksi hasil OCR sebelum disimpan.
 class ImportReviewScreen extends StatefulWidget {
@@ -106,10 +107,10 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
           room: room.text.trim(),
         );
         d.warning = null;
+        d.selected = true; // sudah dikoreksi pengguna
       });
     }
-    name.dispose();
-    room.dispose();
+    // Controller sengaja tidak di-dispose di sini: animasi tutup dialog masih memakainya.
   }
 
   Future<void> _save() async {
@@ -120,18 +121,33 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
         .toList();
     if (chosen.isEmpty) return;
     setState(() => _saving = true);
-    await context.read<ScheduleProvider>().addAll(chosen);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${chosen.length} mata kuliah disimpan')));
-    context.go('/schedule');
+    try {
+      final added = await context.read<ScheduleProvider>().addAll(chosen);
+      if (!mounted) return;
+      final skipped = chosen.length - added;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(skipped == 0
+              ? '$added mata kuliah disimpan'
+              : '$added disimpan, $skipped dilewati karena sudah ada')));
+      context.go('/schedule');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
+    }
   }
+
+  void _selectAll(bool value) => setState(() {
+        for (final d in _items) {
+          d.selected = value;
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Tinjau Hasil Pindai')),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -144,6 +160,12 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
       ),
       body: Column(
         children: [
+          WavePageHeader(
+            title: 'Tinjau Hasil Pindai',
+            subtitle: '${_items.length} mata kuliah terdeteksi',
+            onBack: () => context.pop(),
+          ),
+          if (widget.result.imagePath.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: ClipRRect(
@@ -168,19 +190,27 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${_items.length} mata kuliah terdeteksi',
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold)),
-                  Text('Periksa dan perbaiki sebelum menyimpan',
-                      style: TextStyle(color: theme.hintColor, fontSize: 12)),
-                ],
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${_items.length} mata kuliah terdeteksi',
+                          style: theme.textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold)),
+                      Text('Periksa dan perbaiki sebelum menyimpan. '
+                          'Yang bertanda kuning belum pasti.',
+                          style: TextStyle(color: theme.hintColor, fontSize: 12)),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _selectAll(_selectedCount != _items.length),
+                  child: Text(_selectedCount == _items.length ? 'Batal semua' : 'Pilih semua'),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -220,7 +250,8 @@ class _ImportReviewScreenState extends State<ImportReviewScreen> {
                               const SizedBox(height: 2),
                               Text(
                                 '${DateHelper.dayName(c.day)} · ${c.start}–${c.end}'
-                                '${c.room.isEmpty ? '' : ' · ${c.room}'}',
+                                '${c.room.isEmpty ? '' : ' · ${c.room}'}'
+                                '${c.lecturer.isEmpty ? '' : ' · ${c.lecturer}'}',
                                 style: TextStyle(
                                     fontSize: 12,
                                     color: warn ? const Color(0xFFB45309) : theme.hintColor),

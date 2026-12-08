@@ -4,7 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_helper.dart';
+import '../../data/models/course.dart';
+import '../../data/models/notification_settings.dart';
 import '../../providers/schedule_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../widgets/dashboard_widgets.dart';
 
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
@@ -16,30 +20,113 @@ class ScheduleScreen extends StatefulWidget {
 class _ScheduleScreenState extends State<ScheduleScreen> {
   int _day = DateTime.now().weekday; // 1 = Senin ... 7 = Minggu
 
+  Future<bool> _confirmDelete(Course c) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus mata kuliah?'),
+        content: Text('"${c.name}" (${DateHelper.dayName(c.day)}, ${c.start}) akan dihapus.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _delete(Course c) async {
+    if (!await _confirmDelete(c) || !mounted) return;
+    await context.read<ScheduleProvider>().delete(c.id!);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('"${c.name}" dihapus')));
+  }
+
+  Future<void> _deleteAll() async {
+    final provider = context.read<ScheduleProvider>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus semua jadwal?'),
+        content: Text('${provider.courses.length} mata kuliah akan dihapus. '
+            'Tindakan ini tidak dapat dibatalkan.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus semua', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await provider.deleteAll();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Semua jadwal dihapus')));
+  }
+
+  Future<void> _toggleReminder(Course c) async {
+    final globalOn = context.read<SettingsProvider>().notif.enabled;
+    final messenger = ScaffoldMessenger.of(context);
+    await context.read<ScheduleProvider>().toggleReminder(c);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: Text(!c.reminder
+          ? (globalOn
+              ? 'Pengingat "${c.name}" dinyalakan'
+              : 'Pengingat dinyalakan, tetapi notifikasi global sedang mati (Profil)')
+          : 'Pengingat "${c.name}" dimatikan'),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ScheduleProvider>();
+    final notif = context.watch<SettingsProvider>().notif;
+    // Pindah ke hari mata kuliah yang baru ditambah / diubah.
+    final focus = provider.takeFocusDay();
+    if (focus != null) _day = focus;
+
     final list = provider.coursesOn(_day);
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Jadwal Kuliah'),
-        actions: [
-          TextButton.icon(
-            onPressed: () => context.push('/schedule/import'),
-            icon: const Icon(Icons.document_scanner_outlined, color: Colors.white),
-            label: const Text('Impor', style: TextStyle(color: Colors.white)),
-          ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Tambah mata kuliah',
-            onPressed: () => context.push('/schedule/form'),
-          ),
-        ],
-      ),
       body: Column(
         children: [
+          WavePageHeader(
+            title: 'Jadwal Kuliah',
+            subtitle: '${provider.courses.length} mata kuliah tersimpan',
+            actions: [
+              IconButton(
+                onPressed: () => context.push('/schedule/import'),
+                tooltip: 'Impor jadwal dari foto',
+                icon: const Icon(Icons.document_scanner_outlined),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add),
+                tooltip: 'Tambah mata kuliah',
+                onPressed: () => context.push('/schedule/form'),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Menu',
+                onSelected: (v) {
+                  if (v == 'delete_all') _deleteAll();
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'delete_all',
+                    enabled: provider.courses.isNotEmpty,
+                    child: const Text('Hapus semua jadwal'),
+                  ),
+                ],
+              ),
+            ],
+          ),
           SizedBox(
             height: 76,
             child: ListView.builder(
@@ -100,6 +187,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       return Dismissible(
                         key: ValueKey('course-${c.id}'),
                         direction: DismissDirection.endToStart,
+                        confirmDismiss: (_) => _confirmDelete(c),
                         background: Container(
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.only(right: 20),
@@ -131,42 +219,86 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Card(
-                                  elevation: 0,
+                                child: Container(
                                   margin: const EdgeInsets.only(bottom: 12),
-                                  color: AppTheme.primary.withOpacity(0.08),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: () => context.push('/schedule/form?id=${c.id}'),
+                                  decoration: softCardDecoration(context),
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: () => context.push('/schedule/form?id=${c.id}'),
                                     child: Padding(
-                                      padding: const EdgeInsets.all(14),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                      padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                                      child: Row(
                                         children: [
-                                          Text(c.name,
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.bold, fontSize: 15)),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${c.start} – ${c.end}'
-                                            '${c.room.isEmpty ? '' : ' · ${c.room}'}'
-                                            '${c.lecturer.isEmpty ? '' : ' · ${c.lecturer}'}',
-                                            style: TextStyle(
-                                                color: theme.hintColor, fontSize: 12),
-                                          ),
-                                          if (c.reminder)
-                                            const Padding(
-                                              padding: EdgeInsets.only(top: 6),
-                                              child: Text('Pengingat 15 menit sebelum',
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(c.name,
+                                                    style: const TextStyle(
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 15)),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  '${c.start} – ${c.end}'
+                                                  '${c.room.isEmpty ? '' : ' · ${c.room}'}'
+                                                  '${c.lecturer.isEmpty ? '' : ' · ${c.lecturer}'}',
                                                   style: TextStyle(
-                                                      fontSize: 11,
-                                                      color: AppTheme.primary)),
+                                                      color: theme.hintColor, fontSize: 12),
+                                                ),
+                                                if (c.reminder && notif.enabled && notif.courseEnabled)
+                                                  Padding(
+                                                    padding: const EdgeInsets.only(top: 6),
+                                                    child: Text(
+                                                        'Pengingat ${NotificationSettings.leadLabel(notif.courseLeadMinutes).toLowerCase()}',
+                                                        style: const TextStyle(
+                                                            fontSize: 11,
+                                                            color: AppTheme.primary)),
+                                                  ),
+                                              ],
                                             ),
+                                          ),
+                                          IconButton(
+                                            tooltip: c.reminder
+                                                ? 'Matikan pengingat'
+                                                : 'Nyalakan pengingat',
+                                            visualDensity: VisualDensity.compact,
+                                            icon: Icon(
+                                              c.reminder
+                                                  ? Icons.notifications_active
+                                                  : Icons.notifications_off_outlined,
+                                              size: 22,
+                                              color: c.reminder
+                                                  ? AppTheme.primary
+                                                  : theme.hintColor,
+                                            ),
+                                            onPressed: () => _toggleReminder(c),
+                                          ),
+                                          PopupMenuButton<String>(
+                                            tooltip: 'Menu',
+                                            padding: EdgeInsets.zero,
+                                            onSelected: (v) {
+                                              if (v == 'edit') {
+                                                context.push('/schedule/form?id=${c.id}');
+                                              } else if (v == 'delete') {
+                                                _delete(c);
+                                              }
+                                            },
+                                            itemBuilder: (_) => const [
+                                              PopupMenuItem(value: 'edit', child: Text('Ubah')),
+                                              PopupMenuItem(
+                                                  value: 'delete',
+                                                  child: Text('Hapus',
+                                                      style: TextStyle(color: Colors.red))),
+                                            ],
+                                          ),
                                         ],
                                       ),
                                     ),
                                   ),
                                 ),
+                              ),
                               ),
                             ],
                           ),

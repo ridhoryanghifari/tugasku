@@ -47,6 +47,27 @@ class Task {
   final bool done;
   final DateTime? doneAt;
 
+  Task copyWith({
+    String? title,
+    String? courseName,
+    DateTime? due,
+    TaskType? type,
+    TaskPriority? priority,
+    bool? reminder,
+  }) =>
+      Task(
+        id: id,
+        userId: userId,
+        title: title ?? this.title,
+        courseName: courseName ?? this.courseName,
+        due: due ?? this.due,
+        type: type ?? this.type,
+        priority: priority ?? this.priority,
+        reminder: reminder ?? this.reminder,
+        done: done,
+        doneAt: doneAt,
+      );
+
   Task withId(int newId) => Task(
         id: newId, userId: userId, title: title, courseName: courseName, due: due,
         type: type, priority: priority, reminder: reminder, done: done, doneAt: doneAt);

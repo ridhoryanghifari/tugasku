@@ -7,6 +7,7 @@ import '../../screens/auth/register_screen.dart';
 import '../../screens/calendar/calendar_screen.dart';
 import '../../screens/home/home_screen.dart';
 import '../../screens/home/main_shell.dart';
+import '../../screens/profile/notification_settings_screen.dart';
 import '../../screens/profile/profile_screen.dart';
 import '../../screens/schedule/course_form_screen.dart';
 import '../../screens/schedule/import_review_screen.dart';
@@ -16,6 +17,31 @@ import '../../screens/splash/splash_screen.dart';
 import '../../screens/tasks/task_form_screen.dart';
 import '../../screens/tasks/task_list_screen.dart';
 import '../utils/schedule_parser.dart';
+
+Page<void> _revealPage(GoRouterState state, Widget child) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      child: child,
+      transitionsBuilder: (_, animation, __, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.04),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
 
 GoRouter createRouter(AuthProvider auth) {
   return GoRouter(
@@ -31,26 +57,46 @@ GoRouter createRouter(AuthProvider auth) {
     },
     routes: [
       GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
-      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
-      GoRoute(path: '/register', builder: (_, __) => const RegisterScreen()),
+      GoRoute(
+        path: '/login',
+        // Tanpa transisi agar splash menyambung mulus ke header.
+        pageBuilder: (_, __) => const NoTransitionPage(child: LoginScreen()),
+      ),
+      GoRoute(
+        path: '/register',
+        pageBuilder: (_, s) => _revealPage(s, const RegisterScreen()),
+      ),
 
       // Halaman di luar bottom navigation (tampil penuh di atas shell).
       GoRoute(
         path: '/tasks/form',
-        builder: (_, s) => TaskFormScreen(
-          id: int.tryParse(s.uri.queryParameters['id'] ?? ''),
-          initialDate: DateTime.tryParse(s.uri.queryParameters['date'] ?? ''),
+        pageBuilder: (_, s) => _revealPage(
+          s,
+          TaskFormScreen(
+            id: int.tryParse(s.uri.queryParameters['id'] ?? ''),
+            initialDate: DateTime.tryParse(s.uri.queryParameters['date'] ?? ''),
+          ),
         ),
       ),
       GoRoute(
         path: '/schedule/form',
-        builder: (_, s) =>
-            CourseFormScreen(id: int.tryParse(s.uri.queryParameters['id'] ?? '')),
+        pageBuilder: (_, s) => _revealPage(
+          s,
+          CourseFormScreen(id: int.tryParse(s.uri.queryParameters['id'] ?? '')),
+        ),
       ),
-      GoRoute(path: '/schedule/import', builder: (_, __) => const ImportScreen()),
+      GoRoute(
+        path: '/settings/notifications',
+        pageBuilder: (_, s) => _revealPage(s, const NotificationSettingsScreen()),
+      ),
+      GoRoute(
+        path: '/schedule/import',
+        pageBuilder: (_, s) => _revealPage(s, const ImportScreen()),
+      ),
       GoRoute(
         path: '/schedule/import/review',
-        builder: (_, s) => ImportReviewScreen(result: s.extra as ImportResult),
+        pageBuilder: (_, s) =>
+            _revealPage(s, ImportReviewScreen(result: s.extra as ImportResult)),
       ),
 
       // Lima halaman utama dengan Bottom Navigation (state tiap tab tetap terjaga).

@@ -1,23 +1,52 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+
+import '../core/utils/ocr_layout.dart';
+
+/// Hasil pindai: baris tabel yang sudah digabung, dan baris mentah sebagai cadangan.
+class OcrOutput {
+  const OcrOutput({required this.rows, required this.lines});
+  final List<String> rows;
+  final List<String> lines;
+  bool get isEmpty => lines.isEmpty;
+}
 
 /// OCR di perangkat (offline) memakai Google ML Kit.
 class OcrService {
-  final _recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+  /// ML Kit hanya tersedia di Android dan iOS.
+  static bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-  /// Mengembalikan teks hasil pindai per baris, berurutan dari atas ke bawah.
-  Future<List<String>> readLines(String imagePath) async {
-    final input = InputImage.fromFilePath(imagePath);
-    final result = await _recognizer.processImage(input);
-    final lines = <TextLine>[
-      for (final block in result.blocks) ...block.lines,
+  TextRecognizer? _recognizer;
+
+  Future<OcrOutput> read(String imagePath) async {
+    if (!isSupported) {
+      throw UnsupportedError('OCR hanya tersedia di Android dan iOS');
+    }
+    final recognizer = _recognizer ??= TextRecognizer(script: TextRecognitionScript.latin);
+    final result = await recognizer
+        .processImage(InputImage.fromFilePath(imagePath))
+        .timeout(const Duration(seconds: 60));
+
+    final lines = <OcrLine>[
+      for (final block in result.blocks)
+        for (final l in block.lines)
+          OcrLine(
+            l.text,
+            left: l.boundingBox.left,
+            top: l.boundingBox.top,
+            right: l.boundingBox.right,
+            bottom: l.boundingBox.bottom,
+          ),
     ];
-    // Urutkan berdasarkan posisi vertikal agar baris yang sejajar berdekatan.
-    lines.sort((a, b) => a.boundingBox.top.compareTo(b.boundingBox.top));
-    return lines.map((l) => l.text).toList();
+    return OcrOutput(rows: OcrLayout.toRows(lines), lines: OcrLayout.toLines(lines));
   }
 
   void dispose() {
-    // Di desktop plugin ML Kit tidak tersedia; abaikan error saat menutup.
-    _recognizer.close().catchError((_) {});
+    final r = _recognizer;
+    _recognizer = null;
+    // Abaikan error saat menutup (mis. di platform tanpa plugin ML Kit).
+    r?.close().catchError((_) {});
   }
 }

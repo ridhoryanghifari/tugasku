@@ -4,11 +4,15 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/utils/validators.dart';
+import '../../data/models/notification_settings.dart';
 import '../../data/models/task.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/schedule_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../providers/task_provider.dart';
 import '../widgets/app_button.dart';
+import '../widgets/auth_widgets.dart';
+import '../widgets/dashboard_widgets.dart';
 
 /// Form tambah / ubah agenda (Tugas, Kuis, UTS, UAS).
 class TaskFormScreen extends StatefulWidget {
@@ -114,99 +118,124 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   @override
   Widget build(BuildContext context) {
     final courseNames = context.watch<ScheduleProvider>().names;
+    final notif = context.watch<SettingsProvider>().notif;
     final items = <String>{'', ...courseNames, if (_course.isNotEmpty) _course}.toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_editing == null ? 'Tambah Agenda' : 'Ubah Agenda'),
-        actions: [
-          if (_editing != null)
-            IconButton(icon: const Icon(Icons.delete_outline), onPressed: _delete),
-        ],
-      ),
-      body: SafeArea(
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              TextFormField(
-                controller: _title,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                    labelText: 'Judul Agenda', hintText: 'Contoh: UTS Basis Data'),
-                validator: (v) => Validators.required(v, 'Judul'),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: _course,
-                decoration: InputDecoration(
-                  labelText: 'Mata Kuliah',
-                  helperText: courseNames.isEmpty
-                      ? 'Tambahkan mata kuliah di menu Jadwal agar muncul di sini'
-                      : null,
+      body: Column(
+        children: [
+          WavePageHeader(
+            title: _editing == null ? 'Tambah Agenda' : 'Ubah Agenda',
+            subtitle: 'Tugas, kuis, UTS, atau UAS',
+            onBack: () => context.pop(),
+            actions: [
+              if (_editing != null)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Hapus agenda',
+                  onPressed: _delete,
                 ),
-                items: [
-                  for (final n in items)
-                    DropdownMenuItem(
-                        value: n, child: Text(n.isEmpty ? '— Tanpa mata kuliah —' : n)),
-                ],
-                onChanged: (v) => setState(() => _course = v ?? ''),
-              ),
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: _pickDue,
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Tanggal & Jam',
-                    suffixIcon: Icon(Icons.event),
-                  ),
-                  child: Text(DateFormat('EEEE, d MMMM y · HH:mm', 'id_ID').format(_due)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text('Jenis', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final t in TaskType.values)
-                    ChoiceChip(
-                      label: Text(t.label),
-                      selected: _type == t,
-                      selectedColor: t.color.withOpacity(0.25),
-                      onSelected: (_) => setState(() => _type = t),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              const Text('Prioritas', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final p in TaskPriority.values)
-                    ChoiceChip(
-                      label: Text(p.label),
-                      selected: _priority == p,
-                      selectedColor: p.color.withOpacity(0.25),
-                      onSelected: (_) => setState(() => _priority = p),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Pengingat', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Notifikasi 1 hari sebelum tenggat'),
-                value: _reminder,
-                onChanged: (v) => setState(() => _reminder = v),
-              ),
-              const SizedBox(height: 16),
-              AppButton(label: 'Simpan Agenda', onPressed: _save),
             ],
           ),
-        ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: Form(
+                key: _form,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  children: [
+                    const FieldLabel('Judul Agenda'),
+                    TextFormField(
+                      controller: _title,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                          hintText: 'Contoh: UTS Basis Data'),
+                      validator: (v) => Validators.required(v, 'Judul'),
+                    ),
+                    const FieldLabel('Mata Kuliah'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _course,
+                      decoration: InputDecoration(
+                        helperText: courseNames.isEmpty
+                            ? 'Tambahkan mata kuliah di menu Jadwal agar muncul di sini'
+                            : null,
+                      ),
+                      items: [
+                        for (final n in items)
+                          DropdownMenuItem(
+                              value: n,
+                              child: Text(n.isEmpty ? '— Tanpa mata kuliah —' : n)),
+                      ],
+                      onChanged: (v) => setState(() => _course = v ?? ''),
+                    ),
+                    const FieldLabel('Tanggal & Jam'),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: _pickDue,
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          suffixIcon: Icon(Icons.event),
+                        ),
+                        child: Text(
+                            DateFormat('EEEE, d MMMM y · HH:mm', 'id_ID').format(_due)),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text('Jenis',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final t in TaskType.values)
+                          ChoiceChip(
+                            label: Text(t.label),
+                            selected: _type == t,
+                            selectedColor: t.color.withValues(alpha: 0.25),
+                            onSelected: (_) => setState(() => _type = t),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    const Text('Prioritas',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final p in TaskPriority.values)
+                          ChoiceChip(
+                            label: Text(p.label),
+                            selected: _priority == p,
+                            selectedColor: p.color.withValues(alpha: 0.25),
+                            onSelected: (_) => setState(() => _priority = p),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      decoration: softCardDecoration(context),
+                      child: SwitchListTile(
+                        title: const Text('Pengingat',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(!notif.enabled || !notif.taskEnabled
+                            ? 'Notifikasi tugas sedang mati di pengaturan Profil'
+                            : (notif.taskLeadMinutes == 0
+                                ? 'Notifikasi tepat saat tenggat'
+                                : 'Notifikasi ${NotificationSettings.leadLabel(notif.taskLeadMinutes).toLowerCase()} tenggat')),
+                        value: _reminder,
+                        onChanged: (v) => setState(() => _reminder = v),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    AppButton(label: 'Simpan Agenda', onPressed: _save),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -5,9 +5,13 @@ import 'package:provider/provider.dart';
 import '../../core/utils/date_helper.dart';
 import '../../core/utils/validators.dart';
 import '../../data/models/course.dart';
+import '../../data/models/notification_settings.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/schedule_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../widgets/app_button.dart';
+import '../widgets/auth_widgets.dart';
+import '../widgets/dashboard_widgets.dart';
 
 /// Form tambah / ubah mata kuliah (input manual).
 class CourseFormScreen extends StatefulWidget {
@@ -80,6 +84,26 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
       lecturer: _lecturer.text.trim(),
       reminder: _reminder,
     );
+
+    // Peringatkan bila jamnya bentrok dengan mata kuliah lain di hari yang sama.
+    final clash = provider.conflictsWith(course);
+    if (clash.isNotEmpty) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Jadwal bentrok'),
+          content: Text('Bertabrakan dengan:\n'
+              '${clash.map((c) => '• ${c.name} (${c.start}–${c.end})').join('\n')}\n\n'
+              'Tetap simpan?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Periksa lagi')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Tetap simpan')),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
+
     if (_editing == null) {
       await provider.add(course);
     } else {
@@ -88,84 +112,152 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
     if (mounted) context.pop();
   }
 
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus mata kuliah?'),
+        content: Text('"${_editing!.name}" akan dihapus.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await context.read<ScheduleProvider>().delete(_editing!.id!);
+      if (mounted) context.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final notif = context.watch<SettingsProvider>().notif;
     return Scaffold(
-      appBar: AppBar(
-          title: Text(_editing == null ? 'Tambah Mata Kuliah' : 'Ubah Mata Kuliah')),
-      body: SafeArea(
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              TextFormField(
-                controller: _name,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                    labelText: 'Nama Mata Kuliah', hintText: 'Contoh: Pemrograman Mobile'),
-                validator: (v) => Validators.required(v, 'Nama mata kuliah'),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<int>(
-                value: _day,
-                decoration: const InputDecoration(labelText: 'Hari'),
-                items: [
-                  for (var d = 1; d <= 7; d++)
-                    DropdownMenuItem(value: d, child: Text(DateHelper.dayName(d))),
-                ],
-                onChanged: (v) => setState(() => _day = v ?? _day),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _pick(true),
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                            labelText: 'Jam Mulai', suffixIcon: Icon(Icons.access_time)),
-                        child: Text(DateHelper.timeToStr(_start)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _pick(false),
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                            labelText: 'Jam Selesai', suffixIcon: Icon(Icons.access_time)),
-                        child: Text(DateHelper.timeToStr(_end)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _room,
-                decoration: const InputDecoration(labelText: 'Ruang', hintText: 'Contoh: Lab 2'),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _lecturer,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Dosen'),
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Pengingat', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('15 menit sebelum kuliah dimulai (setiap minggu)'),
-                value: _reminder,
-                onChanged: (v) => setState(() => _reminder = v),
-              ),
-              const SizedBox(height: 16),
-              AppButton(label: 'Simpan Mata Kuliah', onPressed: _save),
+      body: Column(
+        children: [
+          WavePageHeader(
+            title: _editing == null ? 'Tambah Mata Kuliah' : 'Ubah Mata Kuliah',
+            subtitle: 'Atur hari, jam, dan pengingat kuliah',
+            onBack: () => context.pop(),
+            actions: [
+              if (_editing != null)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Hapus mata kuliah',
+                  onPressed: _delete,
+                ),
             ],
           ),
-        ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: Form(
+                key: _form,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  children: [
+                    const FieldLabel('Nama Mata Kuliah'),
+                    TextFormField(
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                          hintText: 'Contoh: Pemrograman Mobile'),
+                      validator: (v) => Validators.required(v, 'Nama mata kuliah'),
+                    ),
+                    const FieldLabel('Hari'),
+                    DropdownButtonFormField<int>(
+                      initialValue: _day,
+                      items: [
+                        for (var d = 1; d <= 7; d++)
+                          DropdownMenuItem(value: d, child: Text(DateHelper.dayName(d))),
+                      ],
+                      onChanged: (v) => setState(() => _day = v ?? _day),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const FieldLabel('Jam Mulai'),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => _pick(true),
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(
+                                      suffixIcon: Icon(Icons.access_time)),
+                                  child: Text(DateHelper.timeToStr(_start)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const FieldLabel('Jam Selesai'),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => _pick(false),
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(
+                                      suffixIcon: Icon(Icons.access_time)),
+                                  child: Text(DateHelper.timeToStr(_end)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const FieldLabel('Ruang'),
+                    TextFormField(
+                      controller: _room,
+                      decoration: const InputDecoration(hintText: 'Contoh: Lab 2'),
+                    ),
+                    const FieldLabel('Dosen'),
+                    TextFormField(
+                      controller: _lecturer,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(hintText: 'Nama dosen (opsional)'),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      decoration: softCardDecoration(context),
+                      child: SwitchListTile(
+                        title: const Text('Pengingat',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(!notif.enabled || !notif.courseEnabled
+                            ? 'Notifikasi jadwal kuliah sedang mati di pengaturan Profil'
+                            : (notif.courseLeadMinutes == 0
+                                ? 'Tepat saat kuliah dimulai (setiap minggu)'
+                                : '${NotificationSettings.leadLabel(notif.courseLeadMinutes)} kuliah dimulai (setiap minggu)')),
+                        value: _reminder,
+                        onChanged: (v) => setState(() => _reminder = v),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    AppButton(label: 'Simpan Mata Kuliah', onPressed: _save),
+                    if (_editing != null) ...[
+                      const SizedBox(height: 10),
+                      AppButton(
+                          label: 'Hapus Mata Kuliah',
+                          outlined: true,
+                          onPressed: _delete),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

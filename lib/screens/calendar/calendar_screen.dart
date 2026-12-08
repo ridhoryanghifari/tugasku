@@ -4,9 +4,11 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../data/models/task.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/task_provider.dart';
+import '../widgets/dashboard_widgets.dart';
 import '../widgets/task_card.dart';
 
 /// Kalender bulanan: titik berwarna menandai tugas, kuis, UTS, dan UAS.
@@ -20,28 +22,25 @@ class CalendarScreen extends StatelessWidget {
     final events = cal.eventsOf(cal.selectedDay);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kalender Akademik'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Tambah agenda',
-            onPressed: () {
-              final d = DateFormat('yyyy-MM-dd').format(cal.selectedDay);
-              context.push('/tasks/form?date=$d');
-            },
-          ),
-        ],
-      ),
       body: Column(
         children: [
-          Card(
-            margin: const EdgeInsets.all(12),
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: Theme.of(context).dividerColor),
-            ),
+          WavePageHeader(
+            title: 'Kalender Akademik',
+            subtitle: DateFormat('MMMM y', 'id_ID').format(cal.focusedDay),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.add),
+                tooltip: 'Tambah agenda',
+                onPressed: () {
+                  final d = DateFormat('yyyy-MM-dd').format(cal.selectedDay);
+                  context.push('/tasks/form?date=$d');
+                },
+              ),
+            ],
+          ),
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            decoration: softCardDecoration(context, radius: 18),
             child: TableCalendar<Task>(
               locale: 'id_ID',
               firstDay: DateTime.utc(2020, 1, 1),
@@ -52,6 +51,20 @@ class CalendarScreen extends StatelessWidget {
               availableCalendarFormats: const {CalendarFormat.month: 'Bulan'},
               headerStyle: const HeaderStyle(
                   formatButtonVisible: false, titleCentered: true),
+              calendarStyle: CalendarStyle(
+                selectedDecoration: const BoxDecoration(
+                  gradient: AppTheme.gradient,
+                  shape: BoxShape.circle,
+                ),
+                todayDecoration: BoxDecoration(
+                  color: AppTheme.primary.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                todayTextStyle: const TextStyle(
+                  color: AppTheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               selectedDayPredicate: (d) => isSameDay(d, cal.selectedDay),
               eventLoader: (d) => tasks.tasksOn(d),
               onDaySelected: cal.select,
@@ -111,6 +124,7 @@ class CalendarScreen extends StatelessWidget {
                           task: t,
                           onTap: () => context.push('/tasks/form?id=${t.id}'),
                           onToggle: (_) => tasks.toggleDone(t),
+                          onToggleReminder: () => tasks.toggleReminder(t),
                         ),
                     ],
                   ),

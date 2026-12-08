@@ -15,15 +15,19 @@ class AuthProvider extends ChangeNotifier {
 
   bool get isLoggedIn => user != null;
 
-  /// Memuat sesi login yang tersimpan (ditampilkan di Splash minimal ±1,2 detik).
+  /// Memuat sesi login yang tersimpan (ditampilkan di Splash minimal ±2,2 detik).
   Future<void> init() async {
     user = await _repo.currentUser();
-    await Future.delayed(const Duration(milliseconds: 1200));
+    await Future.delayed(const Duration(milliseconds: 2200));
     initialized = true;
     notifyListeners();
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<bool> login(
+    String email,
+    String password, {
+    Future<void> Function()? beforeEnter,
+  }) async {
     loading = true;
     error = null;
     notifyListeners();
@@ -32,6 +36,8 @@ class AuthProvider extends ChangeNotifier {
       if (u == null) {
         error = 'Email atau kata sandi salah';
       } else {
+        // Animasi dijalankan sebelum router berpindah halaman.
+        await beforeEnter?.call();
         user = u;
       }
     } catch (e) {

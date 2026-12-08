@@ -4,7 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
-import '../widgets/app_button.dart';
+import '../widgets/auth_layout.dart';
+import '../widgets/auth_widgets.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -13,14 +14,20 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _hide = true;
 
+  late final AnimationController _intro = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1700))
+    ..forward();
+
   @override
   void dispose() {
+    _intro.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -28,92 +35,162 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    final started = DateTime.now();
     // Jika berhasil, redirect GoRouter otomatis membawa ke /home.
-    await context.read<AuthProvider>().login(_email.text, _password.text);
+    await context.read<AuthProvider>().login(
+      _email.text,
+      _password.text,
+      beforeEnter: () async {
+        // Beri waktu animasi loading terlihat, lalu tutup layar.
+        final wait = const Duration(milliseconds: 1400) -
+            DateTime.now().difference(started);
+        if (!wait.isNegative) await Future.delayed(wait);
+        if (mounted) await playCurtain(context);
+      },
+    );
   }
+
+  void _info(String message) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(message)));
+
+  Widget _step(int i, Widget child) => Reveal(
+        animation: _intro,
+        start: 0.4 + i * 0.07,
+        end: 0.65 + i * 0.07,
+        child: child,
+      );
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 48),
-                Text('Selamat Datang',
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text('Masuk untuk melanjutkan',
-                    style: TextStyle(color: Theme.of(context).hintColor)),
-                const SizedBox(height: 32),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                      labelText: 'Email', prefixIcon: Icon(Icons.email_outlined)),
-                  validator: Validators.email,
+    return AuthLayout(
+      animation: _intro,
+      fromFullScreen: true,
+      subtitle: 'Selamat datang! Masuk untuk melanjutkan',
+      child: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _step(
+              0,
+              const Text('Masuk',
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+            ),
+            _step(
+              1,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const FieldLabel('Email'),
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(hintText: 'Masukkan email'),
+                    validator: Validators.email,
+                  ),
+                ],
+              ),
+            ),
+            _step(
+              2,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const FieldLabel('Kata Sandi'),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: _hide,
+                    decoration: InputDecoration(
+                      hintText: 'Masukkan kata sandi',
+                      suffixIcon: IconButton(
+                        icon: Icon(_hide
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined),
+                        onPressed: () => setState(() => _hide = !_hide),
+                      ),
+                    ),
+                    validator: Validators.password,
+                  ),
+                ],
+              ),
+            ),
+            _step(
+              3,
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => _info(
+                      'Fitur reset sandi memerlukan server (pengembangan lanjutan)'),
+                  child: const Text('Lupa sandi?'),
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _password,
-                  obscureText: _hide,
-                  decoration: InputDecoration(
-                    labelText: 'Kata Sandi',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      icon: Icon(_hide ? Icons.visibility_off : Icons.visibility),
-                      onPressed: () => setState(() => _hide = !_hide),
+              ),
+            ),
+            if (auth.error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(auth.error!, style: const TextStyle(color: Colors.red)),
+              ),
+            _step(
+              4,
+              LiquidButton(label: 'Masuk', loading: auth.loading, onPressed: _submit),
+            ),
+            _step(
+              5,
+              Column(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 22),
+                    child: Row(
+                      children: [
+                        Expanded(child: Divider()),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14),
+                          child: Text('Atau'),
+                        ),
+                        Expanded(child: Divider()),
+                      ],
                     ),
                   ),
-                  validator: Validators.password,
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Fitur reset sandi memerlukan server (pengembangan lanjutan)'))),
-                    child: const Text('Lupa sandi?'),
+                  Material(
+                    color: Colors.white,
+                    elevation: 3,
+                    shadowColor: Colors.black26,
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: 'Lanjut dengan Google',
+                      iconSize: 36,
+                      icon: const Icon(Icons.g_mobiledata),
+                      onPressed: () => _info(
+                          'Login Google memerlukan konfigurasi Firebase (pengembangan lanjutan)'),
+                    ),
                   ),
-                ),
-                if (auth.error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(auth.error!, style: const TextStyle(color: Colors.red)),
-                  ),
-                AppButton(label: 'Masuk', onPressed: _submit, loading: auth.loading),
-                const SizedBox(height: 16),
-                const Center(child: Text('— atau —')),
-                const SizedBox(height: 16),
-                AppButton(
-                  label: 'Lanjut dengan Google',
-                  outlined: true,
-                  icon: Icons.g_mobiledata,
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Login Google memerlukan konfigurasi Firebase (pengembangan lanjutan)'))),
-                ),
-                const SizedBox(height: 24),
-                Center(
-                  child: TextButton(
-                    onPressed: () {
-                      context.read<AuthProvider>().clearError();
-                      context.go('/register');
-                    },
-                    child: const Text('Belum punya akun? Daftar'),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 28),
+            _step(
+              5,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Belum punya akun?'),
+                  TextButton(
+                    onPressed: auth.loading
+                        ? null
+                        : () {
+                            context.read<AuthProvider>().clearError();
+                            context.go('/register');
+                          },
+                    child: const Text('Daftar',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

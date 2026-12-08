@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/theme/app_theme.dart';
+import '../../data/models/task.dart';
+import '../../providers/settings_provider.dart';
 import '../../providers/task_provider.dart';
+import '../widgets/dashboard_widgets.dart';
 import '../widgets/task_card.dart';
 
 class TaskListScreen extends StatefulWidget {
@@ -22,21 +26,39 @@ class _TaskListScreenState extends State<TaskListScreen> {
     TaskFilter.selesai: 'Selesai',
   };
 
+  void _toggleReminder(Task t) {
+    final globalOn = context.read<SettingsProvider>().notif.enabled;
+    final messenger = ScaffoldMessenger.of(context);
+    context.read<TaskProvider>().toggleReminder(t);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: Text(!t.reminder
+          ? (globalOn
+              ? 'Pengingat dinyalakan'
+              : 'Pengingat dinyalakan, tetapi notifikasi global sedang mati (Profil)')
+          : 'Pengingat dimatikan'),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TaskProvider>();
     final list = provider.filter(query: _query, filter: _filter);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Daftar Tugas')),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: GradientFab(
+        label: 'Tugas Baru',
+        tooltip: 'Tambah tugas',
         onPressed: () => context.push('/tasks/form'),
-        child: const Icon(Icons.add),
       ),
       body: Column(
         children: [
+          WavePageHeader(
+            title: 'Daftar Tugas',
+            subtitle: '${provider.activeCount} tugas aktif · ${provider.doneCount} selesai',
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
             child: TextField(
               decoration: const InputDecoration(
                 hintText: 'Cari tugas...',
@@ -56,6 +78,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                     child: ChoiceChip(
                       label: Text(_labels[f]!),
                       selected: _filter == f,
+                      selectedColor: AppTheme.primary.withValues(alpha: 0.15),
                       onSelected: (_) => setState(() => _filter = f),
                     ),
                   ),
@@ -93,6 +116,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                           task: t,
                           onTap: () => context.push('/tasks/form?id=${t.id}'),
                           onToggle: (_) => provider.toggleDone(t),
+                          onToggleReminder: () => _toggleReminder(t),
                         ),
                       );
                     },

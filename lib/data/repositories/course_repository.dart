@@ -23,4 +23,9 @@ class CourseRepository {
     final db = await LocalDb.instance.db;
     await db.delete('courses', where: 'id = ?', whereArgs: [id]);
   }
+
+  Future<void> deleteAll(int userId) async {
+    final db = await LocalDb.instance.db;
+    await db.delete('courses', where: 'user_id = ?', whereArgs: [userId]);
+  }
 }

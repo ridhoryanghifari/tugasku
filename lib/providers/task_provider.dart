@@ -29,6 +29,14 @@ class TaskProvider extends ChangeNotifier {
     for (final t in _tasks) {
       await NotificationService.scheduleTask(t);
     }
+    // Pengingat harian ikut dijadwalkan ulang (dibatalkan saat logout).
+    if (_userId != null) await NotificationService.scheduleDaily();
+  }
+
+  Future<void> rescheduleNotifications() async {
+    for (final t in _tasks) {
+      await NotificationService.scheduleTask(t);
+    }
   }
 
   void _sort() => _tasks.sort((a, b) => a.due.compareTo(b.due));
@@ -52,11 +60,15 @@ class TaskProvider extends ChangeNotifier {
 
   Future<void> toggleDone(Task t) => update(t.toggled());
 
+  Future<void> toggleReminder(Task t) => update(t.copyWith(reminder: !t.reminder));
+
+  /// Daftar di memori diperbarui lebih dulu (sinkron) supaya widget Dismissible
+  /// langsung hilang dari pohon widget; penghapusan di database menyusul.
   Future<void> delete(int id) async {
-    await _repo.delete(id);
     _tasks = _tasks.where((t) => t.id != id).toList();
     notifyListeners();
     await NotificationService.cancel(id);
+    await _repo.delete(id);
   }
 
   Task? byId(int id) {

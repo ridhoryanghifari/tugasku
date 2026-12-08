@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -8,6 +9,8 @@ import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../services/notification_service.dart';
+import '../widgets/dashboard_widgets.dart';
+import 'notification_settings_screen.dart' show applyNotificationSettings;
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -40,138 +43,183 @@ class ProfileScreen extends StatelessWidget {
     final today = DateTime.now().weekday - 1;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Statistik & Profil')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: AppTheme.primary.withOpacity(0.12),
-                child: Text(
-                  (user?.name.isNotEmpty ?? false) ? user!.name[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                      fontSize: 26, fontWeight: FontWeight.bold, color: AppTheme.primary),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(user?.name ?? '',
-                        style: theme.textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold)),
-                    Text(user?.email ?? '',
-                        style: TextStyle(color: theme.hintColor, fontSize: 12)),
-                  ],
-                ),
-              ),
-            ],
+          WavePageHeader(
+            title: 'Statistik & Profil',
+            subtitle: user?.name ?? '',
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              _StatBox(value: '${tasks.doneCount}', label: 'Selesai'),
-              const SizedBox(width: 10),
-              _StatBox(value: '${tasks.activeCount}', label: 'Aktif'),
-              const SizedBox(width: 10),
-              _StatBox(value: '${tasks.upcomingExams}', label: 'Ujian'),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text('Tugas Selesai Minggu Ini',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: theme.dividerColor),
-            ),
-            child: SizedBox(
-              height: 190,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-                child: BarChart(
-                  BarChartData(
-                    alignment: BarChartAlignment.spaceAround,
-                    maxY: maxY,
-                    gridData: const FlGridData(show: false),
-                    borderData: FlBorderData(show: false),
-                    titlesData: FlTitlesData(
-                      leftTitles:
-                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      topTitles:
-                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles:
-                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          getTitlesWidget: (v, meta) => Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(DateHelper.daysShort[v.toInt()],
-                                style: const TextStyle(fontSize: 11)),
-                          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: softCardDecoration(context),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: const BoxDecoration(
+                          gradient: AppTheme.gradient,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          (user?.name.isNotEmpty ?? false)
+                              ? user!.name[0].toUpperCase()
+                              : '?',
+                          style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white),
                         ),
                       ),
-                    ),
-                    barGroups: [
-                      for (var i = 0; i < 7; i++)
-                        BarChartGroupData(x: i, barRods: [
-                          BarChartRodData(
-                            toY: week[i].toDouble(),
-                            width: 18,
-                            borderRadius: BorderRadius.circular(4),
-                            color: i == today
-                                ? AppTheme.primary
-                                : AppTheme.primary.withOpacity(0.35),
-                          ),
-                        ]),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(user?.name ?? '',
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.bold)),
+                            Text(user?.email ?? '',
+                                style: TextStyle(color: theme.hintColor, fontSize: 12)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    _StatBox(value: '${tasks.doneCount}', label: 'Selesai'),
+                    const SizedBox(width: 10),
+                    _StatBox(value: '${tasks.activeCount}', label: 'Aktif'),
+                    const SizedBox(width: 10),
+                    _StatBox(value: '${tasks.upcomingExams}', label: 'Ujian'),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Text('Tugas Selesai Minggu Ini',
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                Container(
+                  decoration: softCardDecoration(context),
+                  child: SizedBox(
+                    height: 190,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                      child: BarChart(
+                        BarChartData(
+                          alignment: BarChartAlignment.spaceAround,
+                          maxY: maxY,
+                          gridData: const FlGridData(show: false),
+                          borderData: FlBorderData(show: false),
+                          titlesData: FlTitlesData(
+                            leftTitles: const AxisTitles(
+                                sideTitles: SideTitles(showTitles: false)),
+                            topTitles: const AxisTitles(
+                                sideTitles: SideTitles(showTitles: false)),
+                            rightTitles: const AxisTitles(
+                                sideTitles: SideTitles(showTitles: false)),
+                            bottomTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                getTitlesWidget: (v, meta) => Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(DateHelper.daysShort[v.toInt()],
+                                      style: const TextStyle(fontSize: 11)),
+                                ),
+                              ),
+                            ),
+                          ),
+                          barGroups: [
+                            for (var i = 0; i < 7; i++)
+                              BarChartGroupData(x: i, barRods: [
+                                BarChartRodData(
+                                  toY: week[i].toDouble(),
+                                  width: 18,
+                                  borderRadius: BorderRadius.circular(4),
+                                  color: i == today
+                                      ? AppTheme.primary
+                                      : AppTheme.primary.withValues(alpha: 0.35),
+                                ),
+                              ]),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  decoration: softCardDecoration(context),
+                  child: SwitchListTile(
+                    secondary: Icon(
+                        settings.notif.enabled
+                            ? Icons.notifications_active
+                            : Icons.notifications_off_outlined,
+                        color: settings.notif.enabled ? AppTheme.primary : null),
+                    title: const Text('Notifikasi'),
+                    subtitle: Text(settings.notif.enabled ? 'Aktif' : 'Dimatikan'),
+                    value: settings.notif.enabled,
+                    onChanged: (v) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      await applyNotificationSettings(
+                          context, settings.notif.copyWith(enabled: v));
+                      if (!v) return;
+                      final ok = await NotificationService.requestPermission();
+                      if (!ok) {
+                        messenger.showSnackBar(const SnackBar(
+                            content: Text(
+                                'Izin notifikasi ditolak. Aktifkan di pengaturan perangkat.')));
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: softCardDecoration(context),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    leading: const Icon(Icons.tune),
+                    title: const Text('Atur waktu pengingat'),
+                    subtitle:
+                        const Text('Kapan notifikasi tugas, kuliah, dan harian muncul'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/settings/notifications'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: softCardDecoration(context),
+                  child: SwitchListTile(
+                    secondary: const Icon(Icons.dark_mode_outlined),
+                    title: const Text('Mode Gelap'),
+                    value: settings.isDark(context),
+                    onChanged: settings.setDark,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: softCardDecoration(context),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    leading: const Icon(Icons.logout, color: Colors.red),
+                    title: const Text('Keluar', style: TextStyle(color: Colors.red)),
+                    onTap: () => _logout(context),
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 12),
-          ListTile(
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: theme.dividerColor)),
-            leading: const Icon(Icons.notifications_outlined),
-            title: const Text('Pengaturan Notifikasi'),
-            subtitle: const Text('Izinkan notifikasi pengingat'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              final ok = await NotificationService.requestPermission();
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(ok
-                      ? 'Notifikasi diizinkan'
-                      : 'Izin notifikasi ditolak. Aktifkan di pengaturan perangkat.')));
-            },
-          ),
-          const SizedBox(height: 10),
-          SwitchListTile(
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: theme.dividerColor)),
-            secondary: const Icon(Icons.dark_mode_outlined),
-            title: const Text('Mode Gelap'),
-            value: settings.isDark(context),
-            onChanged: settings.setDark,
-          ),
-          const SizedBox(height: 10),
-          ListTile(
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: theme.dividerColor)),
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: const Text('Keluar', style: TextStyle(color: Colors.red)),
-            onTap: () => _logout(context),
           ),
         ],
       ),

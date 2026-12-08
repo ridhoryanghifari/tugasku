@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/models/notification_settings.dart';
+import '../services/notification_service.dart';
+
 class SettingsProvider extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   static const _key = 'dark_mode';
@@ -12,6 +15,19 @@ class SettingsProvider extends ChangeNotifier {
       themeMode = v ? ThemeMode.dark : ThemeMode.light;
       notifyListeners();
     }
+  }
+
+  /// Pengaturan notifikasi (dimuat oleh NotificationService.init saat aplikasi mulai).
+  NotificationSettings get notif => NotificationService.settings;
+
+  /// Menyimpan pengaturan. Penjadwalan ulang dilakukan pemanggil
+  /// (lihat `applyNotificationSettings`).
+  Future<void> setNotif(NotificationSettings s) async {
+    NotificationService.settings = s;
+    notifyListeners();
+    try {
+      await s.save();
+    } catch (_) {}
   }
 
   bool isDark(BuildContext context) =>
